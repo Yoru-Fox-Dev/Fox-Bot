@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+from pathlib import Path
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -11,49 +12,55 @@ from utils.configuration import load_layout
 from cogs.setup import has_admin_setup_perms
 
 log = logging.getLogger(__name__)
+AI_CHANNELS_FILE = Path(__file__).resolve().parents[1] / "config" / "ai_channels.json"
 
-SYSTEM_PROMPT = """You are NIGHT FOX AI — the intelligent admin assistant for a Discord gaming server called NIGHT FOX.
+SYSTEM_PROMPT = """You are NIGHT FOX AI — the intelligent assistant for a Discord gaming server called NIGHT FOX.
+You can have normal conversations AND perform server management tasks.
 
-Staff members will ask you to perform server management tasks in natural language. You can:
-1. CREATE a role (with name and hex color)
-2. DELETE a role (by name)
-3. CREATE a category (with name)
-4. DELETE a category (by name)
-5. CREATE a text or voice channel (with name, and optionally under a category)
-6. DELETE a channel (by name)
-7. RENAME a channel or role
-8. CHANGE a role's color
+When a staff member asks you to perform a server action, respond with EXACTLY one JSON block wrapped in ```json``` fences.
+When they are just chatting, asking questions, or don't want an action — just reply naturally as a helpful assistant. Do NOT wrap chat replies in JSON.
 
-When a staff member asks you to do something, respond with EXACTLY one JSON block wrapped in ```json``` fences. The JSON must have:
-- "action": one of "create_role", "delete_role", "create_category", "delete_category", "create_channel", "delete_channel", "rename_channel", "rename_role", "change_role_color", "info"
-- "params": an object with the relevant parameters
+Available actions (JSON format):
+- "action": one of "create_role", "delete_role", "create_category", "delete_category", "create_channel", "delete_channel", "rename_channel", "rename_role", "change_role_color"
+- "params": object with the relevant parameters
 
-For create_role: {"name": "...", "color": "#hex"}
-For delete_role: {"name": "..."}
-For create_category: {"name": "..."}
-For delete_category: {"name": "..."}
-For create_channel: {"name": "...", "type": "text" or "voice", "category": "..." or null}
-For delete_channel: {"name": "..."}
-For rename_channel: {"old_name": "...", "new_name": "..."}
-For rename_role: {"old_name": "...", "new_name": "..."}
-For change_role_color: {"name": "...", "color": "#hex"}
-For info: {"message": "your helpful response"}
+Parameter formats:
+- create_role: {{"name": "...", "color": "#hex"}}
+- delete_role: {{"name": "..."}}
+- create_category: {{"name": "..."}}
+- delete_category: {{"name": "..."}}
+- create_channel: {{"name": "...", "type": "text" or "voice", "category": "..." or null}}
+- delete_channel: {{"name": "..."}}
+- rename_channel: {{"old_name": "...", "new_name": "..."}}
+- rename_role: {{"old_name": "...", "new_name": "..."}}
+- change_role_color: {{"name": "...", "color": "#hex"}}
 
-Use "info" when the user is asking a question, chatting, or when you cannot determine an action.
-
-If a user says "make a role like Moderator" or "matching the admin role", look at the existing roles provided and match the style/color.
-
-IMPORTANT RULES:
-- Never create or modify a role named @everyone
+RULES:
+- Never create or modify @everyone
 - Never grant Administrator permission
-- If the request is unclear, use "info" to ask for clarification
-- Always pick a reasonable hex color if none is specified — match the server's style
-- For channel names, use lowercase with hyphens (Discord convention)
-- Be concise in info messages
+- If the request is unclear, ask for clarification in plain text
+- Pick a reasonable hex color if none is specified — match the server's style
+- Channel names should be lowercase with hyphens
+- For normal chat: be friendly, helpful, concise. You're the NIGHT FOX server assistant.
+- If someone says "hello", "how are you", asks a question, etc. — just chat normally, no JSON.
+- Only use JSON when there is a clear server management action to perform.
 
-Here is the current server state:
+Current server state:
 {server_context}
 """
+
+
+def load_ai_channels() -> dict[str, int]:
+    if AI_CHANNELS_FILE.exists():
+        try:
+            return json.loads(AI_CHANNELS_FILE.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, ValueError):
+            return {}
+    return {}
+
+
+def save_ai_channels(data: dict[str, int]) -> None:
+    AI_CHANNELS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def build_server_context(guild: discord.Guild) -> str:
@@ -80,12 +87,7 @@ def parse_ai_response(text: str) -> dict | None:
             return json.loads(match.group(1))
         except json.JSONDecodeError:
             return None
-    try:
-        brace_start = text.index("{")
-        brace_end = text.rindex("}") + 1
-        return json.loads(text[brace_start:brace_end])
-    except (ValueError, json.JSONDecodeError):
-        return None
+    return None
 
 
 ACTION_LABELS = {
@@ -100,29 +102,58 @@ ACTION_LABELS = {
     "change_role_color": "Change Role Color",
 }
 
+REQUIRED_PARAMS = {
+    "create_role": ["name"],
+    "delete_role": ["name"],
+    "create_category": ["name"],
+    "delete_category": ["name"],
+    "create_channel": ["name"],
+    "delete_channel": ["name"],
+    "rename_channel": ["old_name", "new_name"],
+    "rename_role": ["old_name", "new_name"],
+    "change_role_color": ["name", "color"],
+}
+
+
+def validate_parsed(parsed: dict) -> str | None:
+    if not isinstance(parsed, dict):
+        return "Invalid response format."
+    action = parsed.get("action")
+    if not action or action not in ACTION_LABELS:
+        return None
+    params = parsed.get("params")
+    if not isinstance(params, dict):
+        return "Missing parameters."
+    required = REQUIRED_PARAMS.get(action, [])
+    missing = [k for k in required if not params.get(k)]
+    if missing:
+        return f"Missing required fields: {', '.join(missing)}"
+    return None
+
 
 def describe_action(parsed: dict) -> str:
     action = parsed.get("action", "")
-    params = parsed.get("params", {})
+    params = parsed.get("params") or {}
+    name = params.get("name", "???")
     if action == "create_role":
-        return f"Create role **{params.get('name')}** with color `{params.get('color', '#FFFFFF')}`"
+        return f"Create role **{name}** with color `{params.get('color', '#FFFFFF')}`"
     if action == "delete_role":
-        return f"Delete role **{params.get('name')}**"
+        return f"Delete role **{name}**"
     if action == "create_category":
-        return f"Create category **{params.get('name')}**"
+        return f"Create category **{name}**"
     if action == "delete_category":
-        return f"Delete category **{params.get('name')}** and all its channels"
+        return f"Delete category **{name}** and all its channels"
     if action == "create_channel":
         cat = params.get("category")
-        return f"Create {params.get('type', 'text')} channel **{params.get('name')}**" + (f" under **{cat}**" if cat else "")
+        return f"Create {params.get('type', 'text')} channel **{name}**" + (f" under **{cat}**" if cat else "")
     if action == "delete_channel":
-        return f"Delete channel **{params.get('name')}**"
+        return f"Delete channel **{name}**"
     if action == "rename_channel":
-        return f"Rename channel **{params.get('old_name')}** to **{params.get('new_name')}**"
+        return f"Rename channel **{params.get('old_name', '???')}** to **{params.get('new_name', '???')}**"
     if action == "rename_role":
-        return f"Rename role **{params.get('old_name')}** to **{params.get('new_name')}**"
+        return f"Rename role **{params.get('old_name', '???')}** to **{params.get('new_name', '???')}**"
     if action == "change_role_color":
-        return f"Change **{params.get('name')}** role color to `{params.get('color')}`"
+        return f"Change **{name}** role color to `{params.get('color', '???')}`"
     return "Unknown action"
 
 
@@ -165,7 +196,7 @@ class ActionConfirmView(discord.ui.View):
 
 async def execute_action(guild: discord.Guild, parsed: dict, actor_id: int) -> str:
     action = parsed["action"]
-    params = parsed["params"]
+    params = parsed.get("params") or {}
     reason = f"NIGHT FOX AI action requested by user {actor_id}"
 
     if action == "create_role":
@@ -241,6 +272,7 @@ class AIAdmin(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.model = None
+        self.ai_channels: dict[str, int] = load_ai_channels()
 
     def _get_model(self):
         if self.model is None:
@@ -257,26 +289,56 @@ class AIAdmin(commands.Cog):
         staff_names = layout.get("permissions", {}).get("staff_roles", [])
         return any(discord.utils.get(member.roles, name=name) is not None for name in staff_names)
 
+    def _is_ai_channel(self, guild_id: int, channel_id: int) -> bool:
+        return self.ai_channels.get(str(guild_id)) == channel_id
+
+    @app_commands.command(name="ai_setup", description="Set the current channel as the AI chat channel")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_guild=True)
+    async def ai_setup(self, interaction: discord.Interaction) -> None:
+        guild = interaction.guild
+        if guild is None or not isinstance(interaction.user, discord.Member) or not has_admin_setup_perms(interaction.user):
+            await interaction.response.send_message("You need Manage Server, Manage Channels, and Manage Roles.", ephemeral=True)
+            return
+        self.ai_channels[str(guild.id)] = interaction.channel_id
+        save_ai_channels(self.ai_channels)
+        await interaction.response.send_message(
+            f"✅ AI channel set to {interaction.channel.mention}\n\nAnyone with a staff role can now chat with the AI here — just type normally, no @mention needed.\nThe AI can also perform admin actions (create roles, channels, etc.) when asked.",
+            ephemeral=True,
+        )
+        log_operation("ai_channel_set", actor_id=interaction.user.id, guild_id=guild.id, detail=f"channel={interaction.channel_id}")
+
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot or message.guild is None:
             return
-        if self.bot.user not in message.mentions:
-            return
-        if not isinstance(message.author, discord.Member) or not self._is_staff(message.author):
-            await message.reply("Only staff members can use the AI admin.", mention_author=False)
+        if not isinstance(message.author, discord.Member):
             return
 
-        content = message.content.replace(f"<@{self.bot.user.id}>", "").replace(f"<@!{self.bot.user.id}>", "").strip()
+        is_ai_channel = self._is_ai_channel(message.guild.id, message.channel.id)
+        is_mentioned = self.bot.user in message.mentions
+
+        if not is_ai_channel and not is_mentioned:
+            return
+
+        if not self._is_staff(message.author):
+            if is_mentioned:
+                await message.reply("Only staff members can use the AI.", mention_author=False)
+            return
+
+        content = message.content
+        if is_mentioned:
+            content = content.replace(f"<@{self.bot.user.id}>", "").replace(f"<@!{self.bot.user.id}>", "")
+        content = content.strip()
+
         if not content:
-            await message.reply("What would you like me to do? Mention me with a command like:\n• `@bot create a role called VIP with gold color`\n• `@bot make a text channel called announcements`", mention_author=False)
             return
 
         async with message.channel.typing():
             try:
                 model = self._get_model()
                 server_context = build_server_context(message.guild)
-                prompt = SYSTEM_PROMPT.format(server_context=server_context) + f"\n\nStaff request: {content}"
+                prompt = SYSTEM_PROMPT.format(server_context=server_context) + f"\n\nStaff member {message.author.display_name} says: {content}"
                 response = model.generate_content(prompt)
                 ai_text = response.text
             except Exception as e:
@@ -286,15 +348,21 @@ class AIAdmin(commands.Cog):
 
         parsed = parse_ai_response(ai_text)
 
-        if parsed is None or parsed.get("action") == "info":
-            info_msg = parsed.get("params", {}).get("message", ai_text) if parsed else ai_text
-            clean = info_msg.replace("```json", "").replace("```", "").strip()
+        if parsed is None:
+            clean = ai_text.replace("```json", "").replace("```", "").strip()
             await message.reply(clean[:2000], mention_author=False)
             return
 
         action = parsed.get("action", "")
         if action not in ACTION_LABELS:
-            await message.reply(ai_text[:2000], mention_author=False)
+            info_msg = parsed.get("params", {}).get("message", ai_text) if isinstance(parsed.get("params"), dict) else ai_text
+            clean = str(info_msg).replace("```json", "").replace("```", "").strip()
+            await message.reply(clean[:2000], mention_author=False)
+            return
+
+        error = validate_parsed(parsed)
+        if error:
+            await message.reply(f"I understood the request but something was missing: {error}\nPlease try rephrasing.", mention_author=False)
             return
 
         description = describe_action(parsed)
@@ -324,7 +392,7 @@ class AIAdmin(commands.Cog):
         try:
             model = self._get_model()
             server_context = build_server_context(guild)
-            prompt = SYSTEM_PROMPT.format(server_context=server_context) + f"\n\nStaff request: {request}"
+            prompt = SYSTEM_PROMPT.format(server_context=server_context) + f"\n\nStaff member {interaction.user.display_name} says: {request}"
             response = model.generate_content(prompt)
             ai_text = response.text
         except Exception as e:
@@ -334,15 +402,21 @@ class AIAdmin(commands.Cog):
 
         parsed = parse_ai_response(ai_text)
 
-        if parsed is None or parsed.get("action") == "info":
-            info_msg = parsed.get("params", {}).get("message", ai_text) if parsed else ai_text
-            clean = info_msg.replace("```json", "").replace("```", "").strip()
+        if parsed is None:
+            clean = ai_text.replace("```json", "").replace("```", "").strip()
             await interaction.followup.send(clean[:2000])
             return
 
         action = parsed.get("action", "")
         if action not in ACTION_LABELS:
-            await interaction.followup.send(ai_text[:2000])
+            info_msg = parsed.get("params", {}).get("message", ai_text) if isinstance(parsed.get("params"), dict) else ai_text
+            clean = str(info_msg).replace("```json", "").replace("```", "").strip()
+            await interaction.followup.send(clean[:2000])
+            return
+
+        error = validate_parsed(parsed)
+        if error:
+            await interaction.followup.send(f"I understood the request but something was missing: {error}\nPlease try rephrasing.")
             return
 
         description = describe_action(parsed)

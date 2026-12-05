@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .env
 log.txt
+config/ai_channels.json
