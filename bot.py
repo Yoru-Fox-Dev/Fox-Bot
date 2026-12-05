@@ -25,6 +25,7 @@ async def main() -> None:
         async def setup_hook(self) -> None:
             await self.load_extension("cogs.setup")
             await self.load_extension("cogs.verification")
+            await self.load_extension("cogs.tickets")
             commands_synced = await self.tree.sync()
             logging.info("Synced %s slash commands", len(commands_synced))
 
