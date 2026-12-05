@@ -16,6 +16,30 @@ def role_for(guild: discord.Guild, name: str) -> discord.Role | None:
 def verification_channel(guild: discord.Guild, name: str) -> discord.TextChannel | None:
     return discord.utils.get(guild.text_channels, name=name)
 
+async def ensure_verification_post(bot: commands.Bot, guild: discord.Guild, layout: dict, actor_id: int):
+    cfg = layout["verification"]
+    channel = verification_channel(guild, cfg["channel_name"])
+    if channel is None:
+        raise ValueError(f"Verification channel {cfg['channel_name']!r} is missing")
+    role = role_for(guild, cfg["role_name"])
+    if role is None:
+        role = await guild.create_role(
+            name=cfg["role_name"], color=discord.Color.from_str(cfg["role_color"]),
+            reason=f"NIGHT FOX verification setup confirmed by {actor_id}",
+        )
+    async for old in channel.history(limit=100):
+        if old.author.id == bot.user.id and old.embeds and old.embeds[0].footer.text == cfg["message_marker"]:
+            await old.add_reaction(cfg["emoji"])
+            return channel, role, old, False
+    embed = discord.Embed(
+        title=cfg["message_title"], description=cfg["message_text"],
+        color=discord.Color.from_str(layout["branding"]["color"]),
+    )
+    embed.set_footer(text=cfg["message_marker"])
+    message = await channel.send(embed=embed)
+    await message.add_reaction(cfg["emoji"])
+    return channel, role, message, True
+
 class Verification(commands.GroupCog, name="verify", description="NIGHT FOX member verification"):
     def __init__(self, bot: commands.Bot): self.bot = bot
 
@@ -26,29 +50,15 @@ class Verification(commands.GroupCog, name="verify", description="NIGHT FOX memb
         guild = interaction.guild; layout = load_layout(); cfg = layout["verification"]
         if guild is None or not isinstance(interaction.user, discord.Member) or not has_admin_setup_perms(interaction.user):
             await interaction.response.send_message("You need Manage Server, Manage Channels, and Manage Roles.", ephemeral=True); return
-        channel = verification_channel(guild, cfg["channel_name"])
-        if channel is None:
-            await interaction.response.send_message("Verification channel is missing. Run `/setup apply` first.", ephemeral=True); return
-        role = role_for(guild, cfg["role_name"])
         try:
-            if role is None:
-                role = await guild.create_role(name=cfg["role_name"], color=discord.Color.from_str(cfg["role_color"]), reason=f"Verification setup confirmed by {interaction.user.id}")
-            async for old in channel.history(limit=50):
-                if old.author.id == self.bot.user.id and old.embeds and old.embeds[0].footer.text == cfg["message_marker"]:
-                    await old.add_reaction(cfg["emoji"])
-                    await interaction.response.send_message(f"✅ Verification post already exists in {channel.mention}: {old.jump_url}", ephemeral=True)
-                    log_operation("verification_post_existing", actor_id=interaction.user.id, guild_id=guild.id)
-                    return
-            embed = discord.Embed(title=cfg["message_title"], description=cfg["message_text"], color=discord.Color.from_str(layout["branding"]["color"]))
-            embed.set_footer(text=cfg["message_marker"])
-            message = await channel.send(embed=embed)
-            await message.add_reaction(cfg["emoji"])
+            channel, role, message, created = await ensure_verification_post(self.bot, guild, layout, interaction.user.id)
         except discord.HTTPException:
             await interaction.response.send_message("Discord could not create the role or verification post. Check the bot's role position and channel permissions.", ephemeral=True)
             log.exception("Failed to post verification message in guild %s", guild.id)
             return
-        await interaction.response.send_message(f"✅ Verification post is live in {channel.mention}. Users react with {cfg['emoji']} to receive **{role.name}**.", ephemeral=True)
-        log_operation("verification_post_created", actor_id=interaction.user.id, guild_id=guild.id, detail=f"channel={channel.id}")
+        label = "created" if created else "already existed"
+        await interaction.response.send_message(f"✅ Verification post {label} in {channel.mention}. Users react with {cfg['emoji']} to receive **{role.name}**. {message.jump_url}", ephemeral=True)
+        log_operation("verification_post_created" if created else "verification_post_existing", actor_id=interaction.user.id, guild_id=guild.id, detail=f"channel={channel.id}")
 
     @app_commands.command(name="access-preview", description="Preview channel visibility changes for verification")
     @app_commands.guild_only()
@@ -76,6 +86,7 @@ class Verification(commands.GroupCog, name="verify", description="NIGHT FOX memb
         exceptions = count_member_view_exceptions(affected)
         description = (f"This will update **View Channel** overwrites on {len(affected)} categories/channels.\n"
                        f"• @everyone: deny access except welcome and verification channels\n• {role.mention}: allow member channels\n• Configured private staff channels stay hidden from Verified\n\n"
+                       f"Staff roles with access: {', '.join(layout.get('permissions', {}).get('staff_roles', []))}.\n"
                        "Only the View Channel bit is changed; other permission bits are preserved. Existing channels and messages remain.\n"
                        f"Member-specific view grants detected: **{exceptions}**. Those grants will be preserved and can still expose a channel to that member.")
         view = AccessConfirmView(interaction.user.id, interaction.guild.id, layout)
@@ -176,7 +187,7 @@ def count_member_view_exceptions(targets: Iterable[discord.abc.GuildChannel]) ->
     count = 0
     for channel in targets:
         for target, overwrite in channel.overwrites.items():
-            if isinstance(target, discord.Member) and overwrite.view_channel is True:
+            if isinstance(target, discord.Member) and not target.bot and overwrite.view_channel is True:
                 count += 1
     return count
 
@@ -196,6 +207,10 @@ async def apply_access(guild: discord.Guild, role: discord.Role, layout: dict) -
         or channel.name.casefold() in private_categories
         or (getattr(channel, "category", None) is not None and channel.category.name.casefold() in private_categories)
     }
+    staff_roles = [
+        found for name in layout.get("permissions", {}).get("staff_roles", [])
+        if (found := role_for(guild, name)) is not None
+    ]
     for channel in targets:
         everyone = channel.overwrites_for(guild.default_role)
         verified = channel.overwrites_for(role)
@@ -206,6 +221,14 @@ async def apply_access(guild: discord.Guild, role: discord.Role, layout: dict) -
         verified.view_channel = channel.id not in private_ids
         await channel.set_permissions(guild.default_role, overwrite=everyone, reason="NIGHT FOX verification access setup")
         await channel.set_permissions(role, overwrite=verified, reason="NIGHT FOX verified member visibility")
+        for staff_role in staff_roles:
+            staff = channel.overwrites_for(staff_role)
+            staff.view_channel = True
+            await channel.set_permissions(staff_role, overwrite=staff, reason="NIGHT FOX staff channel visibility")
+        if guild.me is not None:
+            bot_access = channel.overwrites_for(guild.me)
+            bot_access.view_channel = True
+            await channel.set_permissions(guild.me, overwrite=bot_access, reason="Keep NIGHT FOX bot able to manage server channels")
     return len(targets)
 
 async def setup(bot: commands.Bot) -> None:
