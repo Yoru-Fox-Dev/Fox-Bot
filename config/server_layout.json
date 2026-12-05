@@ -1,0 +1,20 @@
+{
+  "guild_name": "NIGHT FOX",
+  "branding": {"tagline": "GAMING • COMMUNITY • ESPORTS", "color": "#171923"},
+  "categories": [
+    {"name":"━━  𝚂𝚃𝙰𝚁𝚃 𝙷𝙴𝚁𝙴  ━━","channels":[{"name":"✦・𝚠𝚎𝚕𝚌𝚘𝚖𝚎","type":"text"},{"name":"✦・𝚟𝚎𝚛𝚒𝚏𝚒𝚌𝚊𝚝𝚒𝚘𝚗","type":"text"},{"name":"✦・𝚛𝚞𝚕𝚎𝚜","type":"text"},{"name":"✦・𝚜𝚎𝚛𝚟𝚎𝚛-𝚒𝚗𝚏𝚘","type":"text"}]},
+    {"name":"━━  𝙰𝙽𝙽𝙾𝚄𝙽𝙲𝙴𝙼𝙴𝙽𝚃𝚂  ━━","channels":[{"name":"✦・𝚗𝚎𝚠𝚜","type":"text"},{"name":"✦・𝚞𝚙𝚍𝚊𝚝𝚎𝚜","type":"text"},{"name":"✦・𝚎𝚟𝚎𝚗𝚝𝚜","type":"text"},{"name":"✦・𝚐𝚒𝚟𝚎𝚊𝚠𝚊𝚢𝚜","type":"text"}]},
+    {"name":"━━  𝙲𝙾𝙼𝙼𝚄𝙽𝙸𝚃𝚈  ━━","channels":[{"name":"✧・𝚐𝚎𝚗𝚎𝚛𝚊𝚕-𝚌𝚑𝚊𝚝","type":"text"},{"name":"✧・𝚒𝚗𝚝𝚛𝚘𝚍𝚞𝚌𝚝𝚒𝚘𝚗𝚜","type":"text"},{"name":"✧・𝚖𝚎𝚖𝚎𝚜","type":"text"},{"name":"✧・𝚖𝚎𝚍𝚒𝚊","type":"text"},{"name":"✧・𝚜𝚎𝚕𝚏-𝚙𝚛𝚘𝚖𝚘","type":"text"}]},
+    {"name":"━━  𝙶𝙰𝙼𝙸𝙽𝙶 𝚉𝙾𝙽𝙴  ━━","channels":[{"name":"〢・𝚏𝚛𝚎𝚎-𝚏𝚒𝚛𝚎","type":"text"},{"name":"〢・𝚐𝚊𝚖𝚎-𝚌𝚑𝚊𝚝","type":"text"},{"name":"〢・𝚝𝚎𝚊𝚖-𝚞𝚙","type":"text"},{"name":"〢・𝚜𝚚𝚞𝚊𝚍-𝚏𝚒𝚗𝚍𝚎𝚛","type":"text"},{"name":"〢・𝚜𝚌𝚛𝚒𝚖-𝚛𝚎𝚌𝚛𝚞𝚒𝚝𝚖𝚎𝚗𝚝","type":"text"}]},
+    {"name":"━━  𝙴𝚂𝙿𝙾𝚁𝚃𝚂 𝙰𝚁𝙴𝙽𝙰  ━━","channels":[{"name":"♛・𝚝𝚘𝚞𝚛𝚗𝚊𝚖𝚎𝚗𝚝𝚜","type":"text"},{"name":"♛・𝚛𝚎𝚜𝚞𝚕𝚝𝚜","type":"text"},{"name":"♛・𝚕𝚎𝚊𝚍𝚎𝚛𝚋𝚘𝚊𝚛𝚍","type":"text"},{"name":"♛・𝚝𝚎𝚊𝚖-𝚛𝚎𝚌𝚛𝚞𝚒𝚝𝚖𝚎𝚗𝚝","type":"text"}]},
+    {"name":"━━  𝚅𝙾𝙸𝙲𝙴 𝙻𝙾𝚄𝙽𝙶𝙴  ━━","channels":[{"name":"🔊・𝙶𝚎𝚗𝚎𝚛𝚊𝚕 𝚅𝚘𝚒𝚌𝚎","type":"voice"},{"name":"🔊・𝙶𝚊𝚖𝚒𝚗𝚐 𝚁𝚘𝚘𝚖 𝟶𝟷","type":"voice"},{"name":"🔊・𝙶𝚊𝚖𝚒𝚗𝚐 𝚁𝚘𝚘𝚖 𝟶𝟸","type":"voice"},{"name":"🔊・𝙰𝙵𝙺 𝚁𝚘𝚘𝚖","type":"voice"}]},
+    {"name":"━━  𝚂𝚄𝙿𝙿𝙾𝚁𝚃 𝙳𝙴𝚂𝙺  ━━","channels":[{"name":"⟡・𝚐𝚎𝚝-𝚑𝚎𝚕𝚙","type":"text"},{"name":"⟡・𝚘𝚙𝚎𝚗-𝚝𝚒𝚌𝚔𝚎𝚝","type":"text"},{"name":"⟡・𝚛𝚎𝚙𝚘𝚛𝚝-𝚞𝚜𝚎𝚛","type":"text"}]},
+    {"name":"━━  𝙼𝙰𝙽𝙰𝙶𝙴𝙼𝙴𝙽𝚃  ━━","private":true,"channels":[{"name":"🔒・𝚜𝚝𝚊𝚏𝚏-𝚌𝚑𝚊𝚝","type":"text","private":true},{"name":"🔒・𝚖𝚘𝚍-𝚕𝚘𝚐𝚜","type":"text","private":true},{"name":"🔒・𝚜𝚎𝚛𝚟𝚎𝚛-𝚕𝚘𝚐𝚜","type":"text","private":true},{"name":"🔒・𝚜𝚝𝚊𝚏𝚏-𝚟𝚘𝚒𝚌𝚎","type":"voice","private":true}]}
+  ],
+  "roles": [
+    {"name":"✅ Verified","color":"#1ABC9C"},{"name":"👑 Owner","color":"#F1C40F"},{"name":"⚜️ Co-Owner","color":"#E67E22"},{"name":"🛡️ Administrator","color":"#E74C3C"},{"name":"🔧 Moderator","color":"#3498DB"},{"name":"⚔️ Pro Player","color":"#9B59B6"},{"name":"🎮 Gamer","color":"#00BCD4"},{"name":"✦ Member","color":"#FFFFFF"},{"name":"🤖 Bots","color":"#95A5A6"}
+  ],
+  "verification": {"role_name":"✅ Verified","role_color":"#1ABC9C","channel_name":"✦・𝚟𝚎𝚛𝚒𝚏𝚒𝚌𝚊𝚝𝚒𝚘𝚗","emoji":"✅","message_marker":"NIGHT_FOX_VERIFICATION_V1","message_title":"Welcome to NIGHT FOX","message_text":"React with ✅ below to verify your account and unlock the server channels."},
+  "welcome": {"enabled":true,"channel_name":"✦・𝚠𝚎𝚕𝚌𝚘𝚖𝚎","title":"A new player joined the arena","message":"Welcome {user} to **{server}**! You are member #{member_count}. React in the verification channel to unlock the server.","gif_url":"","template_banner_enabled":false,"template_banner_url":""},
+  "permissions": {"verified_role_gets_view_channel":true,"unverified_can_view_verification":true,"never_grant_administrator":true}
+}
