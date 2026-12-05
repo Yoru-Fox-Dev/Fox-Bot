@@ -20,6 +20,7 @@ async def main() -> None:
     intents = discord.Intents.default()
     intents.members = True
     intents.guild_reactions = True
+    intents.message_content = True
 
     class NightFoxBot(commands.Bot):
         async def setup_hook(self) -> None:
@@ -27,6 +28,7 @@ async def main() -> None:
             await self.load_extension("cogs.verification")
             await self.load_extension("cogs.tickets")
             await self.load_extension("cogs.info")
+            await self.load_extension("cogs.ai_admin")
             commands_synced = await self.tree.sync()
             logging.info("Synced %s slash commands", len(commands_synced))
 
