@@ -249,7 +249,7 @@ class AIAdmin(commands.Cog):
             if not api_key:
                 raise RuntimeError("GEMINI_API_KEY is missing. Add it to .env.")
             genai.configure(api_key=api_key)
-            self.model = genai.GenerativeModel("gemini-2.0-flash")
+            self.model = genai.GenerativeModel("gemini-3.8-flash")
         return self.model
 
     def _is_staff(self, member: discord.Member) -> bool:
