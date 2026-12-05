@@ -14,7 +14,7 @@
   "roles": [
     {"name":"✅ Verified","color":"#1ABC9C"},{"name":"👑 Owner","color":"#F1C40F"},{"name":"⚜️ Co-Owner","color":"#E67E22"},{"name":"🛡️ Administrator","color":"#E74C3C"},{"name":"🔧 Moderator","color":"#3498DB"},{"name":"⚔️ Pro Player","color":"#9B59B6"},{"name":"🎮 Gamer","color":"#00BCD4"},{"name":"✦ Member","color":"#FFFFFF"},{"name":"🤖 Bots","color":"#95A5A6"}
   ],
-  "verification": {"role_name":"✅ Verified","role_color":"#1ABC9C","channel_name":"✦・𝚟𝚎𝚛𝚒𝚏𝚒𝚌𝚊𝚝𝚒𝚘𝚗","emoji":"✅","message_marker":"NIGHT_FOX_VERIFICATION_V1","message_title":"Welcome to NIGHT FOX","message_text":"React with ✅ below to verify your account and unlock the server channels."},
+  "verification": {"role_name":"✅ Verified","member_role_name":"✦ Member","role_color":"#1ABC9C","channel_name":"✦・𝚟𝚎𝚛𝚒𝚏𝚒𝚌𝚊𝚝𝚒𝚘𝚗","emoji":"✅","message_marker":"NIGHT_FOX_VERIFICATION_V1","message_title":"Welcome to NIGHT FOX","message_text":"React with ✅ below to verify your account and unlock the server channels."},
   "welcome": {"enabled":true,"channel_name":"✦・𝚠𝚎𝚕𝚌𝚘𝚖𝚎","title":"A new player joined the arena","message":"Welcome {user} to **{server}**! You are member #{member_count}. React in the verification channel to unlock the server.","gif_url":"","template_banner_enabled":false,"template_banner_url":""},
   "permissions": {"verified_role_gets_view_channel":true,"unverified_can_view_verification":true,"staff_roles":["👑 Owner","⚜️ Co-Owner","🛡️ Administrator","🔧 Moderator","🤖 Bots"],"never_grant_administrator":true}
 }
