@@ -16,5 +16,16 @@
   ],
   "verification": {"role_name":"✅ Verified","member_role_name":"✦ Member","role_color":"#1ABC9C","channel_name":"✦・𝚟𝚎𝚛𝚒𝚏𝚒𝚌𝚊𝚝𝚒𝚘𝚗","emoji":"✅","message_marker":"NIGHT_FOX_VERIFICATION_V1","message_title":"Welcome to NIGHT FOX","message_text":"React with ✅ below to verify your account and unlock the server channels."},
   "welcome": {"enabled":true,"channel_name":"✦・𝚠𝚎𝚕𝚌𝚘𝚖𝚎","title":"A new player joined the arena","message":"Welcome {user} to **{server}**! You are member #{member_count}. React in the verification channel to unlock the server.","gif_url":"","template_banner_enabled":false,"template_banner_url":""},
-  "permissions": {"verified_role_gets_view_channel":true,"unverified_can_view_verification":true,"staff_roles":["👑 Owner","⚜️ Co-Owner","🛡️ Administrator","🔧 Moderator","🤖 Bots"],"never_grant_administrator":true}
+  "permissions": {"verified_role_gets_view_channel":true,"unverified_can_view_verification":true,"staff_roles":["👑 Owner","⚜️ Co-Owner","🛡️ Administrator","🔧 Moderator","🤖 Bots"],"never_grant_administrator":true},
+  "tickets": {
+    "enabled": true,
+    "channel_name": "⟡・𝚘𝚙𝚎𝚗-𝚝𝚒𝚌𝚔𝚎𝚝",
+    "category_name": "━━  𝚂𝚄𝙿𝙿𝙾𝚁𝚃 𝙳𝙴𝚂𝙺  ━━",
+    "log_channel_name": "🔒・𝚖𝚘𝚍-𝚕𝚘𝚐𝚜",
+    "message_marker": "NIGHT_FOX_TICKET_PANEL_V1",
+    "panel_title": "〢 NIGHT FOX · SUPPORT",
+    "panel_text": "Need help? Click the button below to open a private support ticket.\nA staff member will assist you shortly.",
+    "ticket_prefix": "ticket",
+    "max_open_per_user": 1
+  }
 }
