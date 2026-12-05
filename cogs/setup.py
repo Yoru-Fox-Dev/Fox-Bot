@@ -89,6 +89,10 @@ class SetupConfirmView(discord.ui.View):
         if not isinstance(interaction.user, discord.Member) or not has_admin_setup_perms(interaction.user):
             await interaction.response.send_message("Your required permissions changed; nothing was applied.", ephemeral=True); return False
         return True
+    def _disable_buttons(self) -> None:
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
     @discord.ui.button(label="Confirm creation", style=discord.ButtonStyle.success)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild = interaction.guild
@@ -101,10 +105,10 @@ class SetupConfirmView(discord.ui.View):
             result = "Discord stopped the operation. Some earlier items may have been created; run `/setup status` to review."
         await interaction.followup.send(result[:1900], ephemeral=True)
         log_operation("setup_apply_confirmed", actor_id=interaction.user.id, guild_id=guild.id, detail=f"created={len(made) if 'made' in locals() else 'partial'}")
-        self.disable_all_items(); await interaction.edit_original_response(view=self)
+        self._disable_buttons(); await interaction.edit_original_response(view=self)
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self.disable_all_items(); await interaction.response.edit_message(content="Cancelled; no changes made.", embed=None, view=self)
+        self._disable_buttons(); await interaction.response.edit_message(content="Cancelled; no changes made.", embed=None, view=self)
         log_operation("setup_apply_cancelled", actor_id=interaction.user.id, guild_id=interaction.guild_id)
 
 async def create_missing(guild: discord.Guild, layout: dict, actor_id: int) -> list[str]:
@@ -149,13 +153,18 @@ class RebuildPreviewView(discord.ui.View):
             return False
         return True
 
+    def _disable_buttons(self) -> None:
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
+
     @discord.ui.button(label="Continue to final confirmation", style=discord.ButtonStyle.danger)
     async def continue_confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         await interaction.response.send_modal(RebuildConfirmModal(self.owner_id, self.guild_id, self.layout, self.bot))
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self.disable_all_items()
+        self._disable_buttons()
         await interaction.response.edit_message(content="Rebuild cancelled. No channels or categories were deleted.", embed=None, view=self)
         log_operation("setup_rebuild_cancelled", actor_id=interaction.user.id, guild_id=self.guild_id)
 

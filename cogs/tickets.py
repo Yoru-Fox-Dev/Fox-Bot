@@ -163,6 +163,11 @@ class TicketCloseConfirmView(discord.ui.View):
             return False
         return True
 
+    def _disable_buttons(self) -> None:
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
+
     @discord.ui.button(label="Confirm Close", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild = interaction.guild
@@ -193,7 +198,7 @@ class TicketCloseConfirmView(discord.ui.View):
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self.disable_all_items()
+        self._disable_buttons()
         await interaction.response.edit_message(content="Ticket close cancelled.", embed=None, view=self)
 
 

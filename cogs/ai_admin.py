@@ -170,6 +170,11 @@ class ActionConfirmView(discord.ui.View):
             return False
         return True
 
+    def _disable_buttons(self) -> None:
+        for item in self.children:
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
+
     @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success, emoji="✅")
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild = interaction.guild
@@ -178,7 +183,7 @@ class ActionConfirmView(discord.ui.View):
         await interaction.response.defer()
         try:
             result = await execute_action(guild, self.parsed, interaction.user.id)
-            self.disable_all_items()
+            self._disable_buttons()
             await interaction.edit_original_response(view=self)
             await interaction.followup.send(f"✅ {result}")
             log_operation("ai_admin_executed", actor_id=interaction.user.id, guild_id=guild.id, detail=f"action={self.parsed.get('action')} result={result[:200]}")
@@ -190,7 +195,7 @@ class ActionConfirmView(discord.ui.View):
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary, emoji="❌")
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        self.disable_all_items()
+        self._disable_buttons()
         await interaction.response.edit_message(content="Action cancelled.", embed=None, view=self)
 
 
