@@ -3,3 +3,4 @@ __pycache__/
 .env
 log.txt
 config/ai_channels.json
+config/voice_channels.json

@@ -29,6 +29,7 @@ async def main() -> None:
             await self.load_extension("cogs.tickets")
             await self.load_extension("cogs.info")
             await self.load_extension("cogs.ai_admin")
+            await self.load_extension("cogs.voice")
             commands_synced = await self.tree.sync()
             logging.info("Synced %s slash commands", len(commands_synced))
 
