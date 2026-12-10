@@ -7,6 +7,7 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 from utils.configuration import load_layout
+from utils.dave_patch import apply_dave_patch
 
 ROOT = Path(__file__).resolve().parent
 
@@ -17,6 +18,7 @@ async def main() -> None:
     if not token:
         raise RuntimeError("DISCORD_TOKEN is missing. Add it to .env.")
     load_layout()
+    apply_dave_patch()
     intents = discord.Intents.default()
     intents.members = True
     intents.guild_reactions = True
