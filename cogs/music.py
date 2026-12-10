@@ -32,6 +32,19 @@ def resolve_ffmpeg() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def ensure_opus_loaded() -> None:
+    """Attempt to load libopus if discord.py has not loaded it yet."""
+    if discord.opus.is_loaded():
+        return
+    for name in ("libopus.so.0", "libopus.so", "opus"):
+        try:
+            discord.opus.load_opus(name)
+            if discord.opus.is_loaded():
+                return
+        except OSError:
+            continue
+
+
 def format_duration(seconds: int | float | None) -> str:
     """Format seconds into M:SS or H:MM:SS."""
     if not seconds or seconds <= 0:
@@ -444,6 +457,7 @@ class Music(commands.Cog):
                 if thumbnail:
                     next_track.thumbnail = thumbnail
 
+                ensure_opus_loaded()
                 ffmpeg_exe = resolve_ffmpeg()
                 audio = discord.FFmpegPCMAudio(
                     stream_url,
