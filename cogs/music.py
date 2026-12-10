@@ -3,6 +3,7 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 import logging
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -26,6 +27,18 @@ MIN_VOLUME = 0.10
 MAX_VOLUME = 1.50
 VOLUME_STEP = 0.10
 TEMP_AUDIO_DIR = Path(tempfile.gettempdir()) / "nightfox_music"
+COOKIES_FILE = TEMP_AUDIO_DIR / "yt_cookies.txt"
+
+
+def get_cookiefile() -> str | None:
+    """Write YOUTUBE_COOKIES env var to a temp Netscape cookie file if provided."""
+    cookies_raw = os.getenv("YOUTUBE_COOKIES", "").strip()
+    if not cookies_raw:
+        return None
+    TEMP_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    if not COOKIES_FILE.exists() or COOKIES_FILE.read_text(encoding="utf-8") != cookies_raw:
+        COOKIES_FILE.write_text(cookies_raw, encoding="utf-8")
+    return str(COOKIES_FILE)
 
 
 def resolve_ffmpeg() -> str:
@@ -77,8 +90,9 @@ def extract_tracks_sync(query: str, requester_id: int) -> list[Track]:
     """Extract one or more Track items from a URL or search query using yt-dlp."""
     import yt_dlp
 
-    search_target = query if _is_url(query) else f"ytsearch1:{query}"
-    ydl_opts = {
+    is_url = _is_url(query)
+    search_target = query if is_url else f"ytsearch1:{query}"
+    ydl_opts: dict = {
         "format": "bestaudio/best",
         "quiet": True,
         "no_warnings": True,
@@ -86,9 +100,24 @@ def extract_tracks_sync(query: str, requester_id: int) -> list[Track]:
         "default_search": "ytsearch1",
         "skip_download": True,
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(search_target, download=False)
+    cookiefile = get_cookiefile()
+    if cookiefile:
+        ydl_opts["cookiefile"] = cookiefile
 
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(search_target, download=False)
+    except Exception:
+        if is_url:
+            raise
+        # Fall back to SoundCloud search if YouTube blocks datacenter IPs
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"scsearch1:{query}", download=False)
+
+    if not info or (not is_url and not info.get("entries")):
+        if not is_url:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(f"scsearch1:{query}", download=False)
     if not info:
         return []
 
@@ -133,13 +162,16 @@ def prepare_audio_source_sync(webpage_url: str) -> tuple[str, bool, str | None, 
 
     TEMP_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     outtmpl = str(TEMP_AUDIO_DIR / "%(id)s_%(autonumber)s.%(ext)s")
-    ydl_opts = {
+    ydl_opts: dict = {
         "format": "bestaudio/best",
         "outtmpl": outtmpl,
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
     }
+    cookiefile = get_cookiefile()
+    if cookiefile:
+        ydl_opts["cookiefile"] = cookiefile
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(webpage_url, download=False)
         if not info:
