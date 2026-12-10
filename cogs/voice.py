@@ -2,6 +2,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 import discord
 from discord import app_commands
@@ -94,6 +95,15 @@ class Voice247(commands.GroupCog, name="voice", description="NIGHT FOX 24/7 voic
     @commands.Cog.listener()
     async def on_ready(self) -> None:
         """Rejoin all configured 24/7 voice channels when the bot starts."""
+        env_channel_id = os.getenv("VOICE_CHANNEL_ID", "").strip()
+        if env_channel_id.isdigit():
+            channel = self.bot.get_channel(int(env_channel_id))
+            if isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+                guild_key = str(channel.guild.id)
+                if guild_key not in self.voice_channels:
+                    self.voice_channels[guild_key] = channel.id
+                    save_voice_channels(self.voice_channels)
+
         for guild_id_str, channel_id in list(self.voice_channels.items()):
             guild = self.bot.get_guild(int(guild_id_str))
             if guild is not None:
