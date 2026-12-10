@@ -3,9 +3,11 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 import logging
+from pathlib import Path
 import shlex
 import shutil
 import sys
+import tempfile
 from typing import Literal
 import discord
 from discord import app_commands
@@ -23,6 +25,7 @@ IDLE_TIMEOUT_SECONDS = 180
 MIN_VOLUME = 0.10
 MAX_VOLUME = 1.50
 VOLUME_STEP = 0.10
+TEMP_AUDIO_DIR = Path(tempfile.gettempdir()) / "nightfox_music"
 
 
 def resolve_ffmpeg() -> str:
@@ -124,40 +127,40 @@ def extract_tracks_sync(query: str, requester_id: int) -> list[Track]:
     ]
 
 
-def extract_stream_url_sync(webpage_url: str) -> tuple[str, str | None, int | float | None, str | None, dict[str, str]]:
-    """Resolve a fresh direct audio stream URL, metadata, and HTTP headers right before playback."""
+def prepare_audio_source_sync(webpage_url: str) -> tuple[str, bool, str | None, int | float | None, str | None]:
+    """Download audio via yt-dlp to a local temp file (or return stream URL for live streams)."""
     import yt_dlp
 
+    TEMP_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    outtmpl = str(TEMP_AUDIO_DIR / "%(id)s_%(autonumber)s.%(ext)s")
     ydl_opts = {
         "format": "bestaudio/best",
+        "outtmpl": outtmpl,
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "skip_download": True,
-        "extractor_args": {"youtube": {"player_client": ["android_vr", "tv", "web"]}},
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(webpage_url, download=False)
-    if not info:
-        raise RuntimeError("Could not extract audio stream.")
-    stream_url = info.get("url")
-    if not stream_url:
-        raise RuntimeError("No playable audio stream URL returned.")
-    headers = info.get("http_headers") or {}
-    return stream_url, info.get("title"), info.get("duration"), info.get("thumbnail"), headers
+        if not info:
+            raise RuntimeError("Could not extract audio info.")
+        if info.get("is_live"):
+            stream_url = info.get("url")
+            if not stream_url:
+                raise RuntimeError("No playable live stream URL returned.")
+            return stream_url, True, info.get("title"), info.get("duration"), info.get("thumbnail")
 
-
-def build_ffmpeg_before_options(headers: dict[str, str] | None = None) -> str:
-    """Build ffmpeg before_options including reconnect flags and yt-dlp HTTP headers."""
-    parts = [FFMPEG_BEFORE_OPTIONS]
-    if headers:
-        user_agent = headers.get("User-Agent")
-        if user_agent:
-            parts.append(f"-user_agent {shlex.quote(user_agent)}")
-        header_lines = "".join(f"{k}: {v}\r\n" for k, v in headers.items() if k.lower() != "user-agent")
-        if header_lines:
-            parts.append(f"-headers {shlex.quote(header_lines)}")
-    return " ".join(parts)
+        info = ydl.extract_info(webpage_url, download=True)
+        if not info:
+            raise RuntimeError("Could not download audio track.")
+        filepath = Path(ydl.prepare_filename(info))
+        if not filepath.exists():
+            # yt-dlp may have chosen a merged/remuxed extension
+            matches = list(TEMP_AUDIO_DIR.glob(f"{info.get('id', 'track')}*"))
+            if not matches:
+                raise RuntimeError("Downloaded audio file was not found on disk.")
+            filepath = matches[0]
+        return str(filepath), False, info.get("title"), info.get("duration"), info.get("thumbnail")
 
 
 @dataclass
@@ -168,6 +171,7 @@ class Track:
     requester_id: int
     thumbnail: str | None = None
     stream_url: str | None = None
+    local_path: str | None = None
 
 
 @dataclass
@@ -453,6 +457,12 @@ class Music(commands.Cog):
                     state.queue.appendleft(finished)
                 elif state.loop_mode == "queue":
                     state.queue.append(finished)
+                elif finished.local_path:
+                    try:
+                        Path(finished.local_path).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    finished.local_path = None
 
             if not state.queue:
                 state.current = None
@@ -463,24 +473,30 @@ class Music(commands.Cog):
             state.current = next_track
 
             try:
-                stream_url, title, duration, thumbnail, http_headers = await asyncio.to_thread(
-                    extract_stream_url_sync, next_track.webpage_url
-                )
-                next_track.stream_url = stream_url
-                if title:
-                    next_track.title = title
-                if duration:
-                    next_track.duration = duration
-                if thumbnail:
-                    next_track.thumbnail = thumbnail
+                if next_track.local_path and Path(next_track.local_path).exists():
+                    source_input = next_track.local_path
+                    is_live = False
+                else:
+                    source_input, is_live, title, duration, thumbnail = await asyncio.to_thread(
+                        prepare_audio_source_sync, next_track.webpage_url
+                    )
+                    if not is_live:
+                        next_track.local_path = source_input
+                    else:
+                        next_track.stream_url = source_input
+                    if title:
+                        next_track.title = title
+                    if duration:
+                        next_track.duration = duration
+                    if thumbnail:
+                        next_track.thumbnail = thumbnail
 
                 ensure_opus_loaded()
                 ffmpeg_exe = resolve_ffmpeg()
-                before_opts = build_ffmpeg_before_options(http_headers)
                 audio = discord.FFmpegPCMAudio(
-                    stream_url,
+                    source_input,
                     executable=ffmpeg_exe,
-                    before_options=before_opts,
+                    before_options=FFMPEG_BEFORE_OPTIONS if is_live else None,
                     options=FFMPEG_OPTIONS,
                     stderr=sys.stderr,
                 )
@@ -510,6 +526,13 @@ class Music(commands.Cog):
     async def stop_playback(self, guild: discord.Guild, actor_id: int) -> None:
         state = self.get_state(guild.id)
         state.cancel_idle()
+        for track in ([state.current] if state.current else []) + list(state.queue):
+            if track.local_path:
+                try:
+                    Path(track.local_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+                track.local_path = None
         state.queue.clear()
         state.current = None
         state.loop_mode = "off"
