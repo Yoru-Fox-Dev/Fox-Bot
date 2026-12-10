@@ -37,6 +37,7 @@ class Voice247(commands.GroupCog, name="voice", description="NIGHT FOX 24/7 voic
         self.bot = bot
         self.voice_channels: dict[str, int] = load_voice_channels()
         self._guild_locks: dict[int, asyncio.Lock] = {}
+        self._last_errors: dict[int, str] = {}
         self.voice_watchdog.start()
 
     async def cog_unload(self) -> None:
@@ -55,18 +56,22 @@ class Voice247(commands.GroupCog, name="voice", description="NIGHT FOX 24/7 voic
         async with lock:
             channel = guild.get_channel(channel_id)
             if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+                self._last_errors[guild.id] = f"Channel {channel_id} not found or is not a voice channel."
                 log.warning("Configured voice channel %s not found in guild %s", channel_id, guild.id)
                 return False
 
             vc = guild.voice_client
             if vc is not None and vc.is_connected():
                 if vc.channel and vc.channel.id == channel.id:
+                    self._last_errors.pop(guild.id, None)
                     return True
                 try:
                     await vc.move_to(channel)
+                    self._last_errors.pop(guild.id, None)
                     log.info("Moved back to 24/7 voice channel %s in guild %s", channel.id, guild.id)
                     return True
-                except discord.HTTPException:
+                except (discord.HTTPException, TimeoutError, OSError) as exc:
+                    self._last_errors[guild.id] = f"{type(exc).__name__}: {exc}"
                     log.exception("Failed to move to voice channel %s in guild %s", channel.id, guild.id)
                     return False
 
@@ -78,9 +83,11 @@ class Voice247(commands.GroupCog, name="voice", description="NIGHT FOX 24/7 voic
 
             try:
                 await channel.connect(reconnect=True, self_deaf=True)
+                self._last_errors.pop(guild.id, None)
                 log.info("Connected to 24/7 voice channel %s in guild %s", channel.id, guild.id)
                 return True
-            except (discord.HTTPException, discord.ClientException, RuntimeError):
+            except (discord.HTTPException, discord.ClientException, RuntimeError, TimeoutError, OSError) as exc:
+                self._last_errors[guild.id] = f"{type(exc).__name__}: {exc}"
                 log.exception("Failed to connect to voice channel %s in guild %s", channel.id, guild.id)
                 return False
 
@@ -157,9 +164,10 @@ class Voice247(commands.GroupCog, name="voice", description="NIGHT FOX 24/7 voic
 
         ok = await self._ensure_connected(guild, target.id)
         if not ok:
+            reason = self._last_errors.get(guild.id, "Unknown error")
             await interaction.followup.send(
-                f"Saved {target.mention} as the 24/7 voice channel, but failed to connect right now. "
-                "Check that `PyNaCl` is installed and the bot has **Connect** / **View Channel** permissions.",
+                f"Saved {target.mention} as the 24/7 voice channel, but failed to connect right now.\n"
+                f"**Reason:** `{reason}`",
                 ephemeral=True,
             )
             return
