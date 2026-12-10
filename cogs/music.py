@@ -493,6 +493,8 @@ class Music(commands.Cog):
 
                 ensure_opus_loaded()
                 ffmpeg_exe = resolve_ffmpeg()
+                file_size = Path(source_input).stat().st_size if not is_live else -1
+                log.info("Playing %s (is_live=%s, size=%s bytes, dave=%s)", next_track.title, is_live, file_size, getattr(vc, "dave_protocol_version", "N/A"))
                 audio = discord.FFmpegPCMAudio(
                     source_input,
                     executable=ffmpeg_exe,
@@ -640,4 +642,11 @@ class Music(commands.Cog):
 
 
 async def setup(bot: commands.Bot) -> None:
+    try:
+        import davey
+        davey_ver = getattr(davey, "__version__", "installed")
+    except ImportError:
+        davey_ver = "NOT INSTALLED"
+    log.info("Music setup: discord.py=%s, davey=%s, opus_loaded=%s", discord.__version__, davey_ver, discord.opus.is_loaded())
+    logging.getLogger("discord.voice_state").setLevel(logging.DEBUG)
     await bot.add_cog(Music(bot))
