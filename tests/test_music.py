@@ -8,7 +8,7 @@ from cogs.music import GuildMusicState, Music, Track, format_duration, resolve_f
 class MusicStateTests(unittest.TestCase):
     def test_volume_clamping(self):
         state = GuildMusicState()
-        self.assertEqual(state.volume, 0.50)
+        self.assertEqual(state.volume, 1.00)
         for _ in range(15):
             state.adjust_volume(0.10)
         self.assertEqual(state.volume, 1.50)

@@ -3,7 +3,9 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 import logging
+import shlex
 import shutil
+import sys
 from typing import Literal
 import discord
 from discord import app_commands
@@ -122,8 +124,8 @@ def extract_tracks_sync(query: str, requester_id: int) -> list[Track]:
     ]
 
 
-def extract_stream_url_sync(webpage_url: str) -> tuple[str, str | None, int | float | None, str | None]:
-    """Resolve a fresh direct audio stream URL and metadata right before playback."""
+def extract_stream_url_sync(webpage_url: str) -> tuple[str, str | None, int | float | None, str | None, dict[str, str]]:
+    """Resolve a fresh direct audio stream URL, metadata, and HTTP headers right before playback."""
     import yt_dlp
 
     ydl_opts = {
@@ -132,6 +134,7 @@ def extract_stream_url_sync(webpage_url: str) -> tuple[str, str | None, int | fl
         "no_warnings": True,
         "noplaylist": True,
         "skip_download": True,
+        "extractor_args": {"youtube": {"player_client": ["android_vr", "tv", "web"]}},
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(webpage_url, download=False)
@@ -140,7 +143,21 @@ def extract_stream_url_sync(webpage_url: str) -> tuple[str, str | None, int | fl
     stream_url = info.get("url")
     if not stream_url:
         raise RuntimeError("No playable audio stream URL returned.")
-    return stream_url, info.get("title"), info.get("duration"), info.get("thumbnail")
+    headers = info.get("http_headers") or {}
+    return stream_url, info.get("title"), info.get("duration"), info.get("thumbnail"), headers
+
+
+def build_ffmpeg_before_options(headers: dict[str, str] | None = None) -> str:
+    """Build ffmpeg before_options including reconnect flags and yt-dlp HTTP headers."""
+    parts = [FFMPEG_BEFORE_OPTIONS]
+    if headers:
+        user_agent = headers.get("User-Agent")
+        if user_agent:
+            parts.append(f"-user_agent {shlex.quote(user_agent)}")
+        header_lines = "".join(f"{k}: {v}\r\n" for k, v in headers.items() if k.lower() != "user-agent")
+        if header_lines:
+            parts.append(f"-headers {shlex.quote(header_lines)}")
+    return " ".join(parts)
 
 
 @dataclass
@@ -157,7 +174,7 @@ class Track:
 class GuildMusicState:
     queue: deque[Track] = field(default_factory=deque)
     current: Track | None = None
-    volume: float = 0.50
+    volume: float = 1.00
     loop_mode: LoopMode = "off"
     text_channel_id: int | None = None
     player_message_id: int | None = None
@@ -446,7 +463,7 @@ class Music(commands.Cog):
             state.current = next_track
 
             try:
-                stream_url, title, duration, thumbnail = await asyncio.to_thread(
+                stream_url, title, duration, thumbnail, http_headers = await asyncio.to_thread(
                     extract_stream_url_sync, next_track.webpage_url
                 )
                 next_track.stream_url = stream_url
@@ -459,11 +476,13 @@ class Music(commands.Cog):
 
                 ensure_opus_loaded()
                 ffmpeg_exe = resolve_ffmpeg()
+                before_opts = build_ffmpeg_before_options(http_headers)
                 audio = discord.FFmpegPCMAudio(
                     stream_url,
                     executable=ffmpeg_exe,
-                    before_options=FFMPEG_BEFORE_OPTIONS,
+                    before_options=before_opts,
                     options=FFMPEG_OPTIONS,
+                    stderr=sys.stderr,
                 )
                 source = discord.PCMVolumeTransformer(audio, volume=state.volume)
 
