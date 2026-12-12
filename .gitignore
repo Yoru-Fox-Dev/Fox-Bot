@@ -4,3 +4,4 @@ __pycache__/
 log.txt
 config/ai_channels.json
 config/voice_channels.json
+config/uid_channels.json

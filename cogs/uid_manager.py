@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import json
 import logging
+import math
 import os
 import re
+import time as time_module
 from datetime import datetime, timezone
+from pathlib import Path
 
 import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
+from utils.audit import log_operation
 
 log = logging.getLogger(__name__)
 
 MAX_CLIENT_TTL_SECONDS = 86400  # 1 day hard cap for `client` role
+CLIENT_COOLDOWN_SECONDS = 60  # 60-second cooldown for non-admin (`client`) users
+UID_CHANNELS_FILE = Path(__file__).resolve().parents[1] / "config" / "uid_channels.json"
 _DURATION_RE = re.compile(r"^\s*(\d+)\s*([mhdw])\s*$", re.IGNORECASE)
 _UNIT_SECONDS = {
     "m": 60,
@@ -20,6 +27,24 @@ _UNIT_SECONDS = {
     "d": 86400,
     "w": 604800,
 }
+
+
+def load_uid_channels() -> dict[str, int]:
+    """Load per-guild UID command channel IDs from disk."""
+    if UID_CHANNELS_FILE.exists():
+        try:
+            data = json.loads(UID_CHANNELS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {str(k): int(v) for k, v in data.items()}
+        except (json.JSONDecodeError, ValueError, TypeError):
+            return {}
+    return {}
+
+
+def save_uid_channels(data: dict[str, int]) -> None:
+    """Persist per-guild UID command channel IDs to disk."""
+    UID_CHANNELS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    UID_CHANNELS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def parse_duration_seconds(raw: str | None) -> tuple[int | None, str]:
@@ -65,6 +90,8 @@ class UidManager(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._session: aiohttp.ClientSession | None = None
+        self.uid_channels: dict[str, int] = load_uid_channels()
+        self._uid_cooldowns: dict[tuple[int, int], float] = {}
 
     async def cog_unload(self) -> None:
         if self._session and not self._session.closed:
@@ -80,6 +107,57 @@ class UidManager(commands.Cog):
             self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
         return self._session
 
+    def get_remaining_cooldown(self, guild_id: int, user_id: int, now: float | None = None) -> float:
+        """Return remaining cooldown seconds for a user, or 0.0 if ready."""
+        current = time_module.monotonic() if now is None else now
+        last_used = self._uid_cooldowns.get((guild_id, user_id))
+        if last_used is None:
+            return 0.0
+        remaining = CLIENT_COOLDOWN_SECONDS - (current - last_used)
+        return remaining if remaining > 0 else 0.0
+
+    def record_cooldown(self, guild_id: int, user_id: int, now: float | None = None) -> None:
+        """Record the timestamp of a user's /uid invocation."""
+        current = time_module.monotonic() if now is None else now
+        self._uid_cooldowns[(guild_id, user_id)] = current
+
+    @app_commands.command(name="setup_uid", description="Set the channel where /uid can be used")
+    @app_commands.describe(channel="Text channel to restrict /uid to (defaults to the current channel)")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    async def setup_uid(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel | None = None,
+    ) -> None:
+        guild = interaction.guild
+        if guild is None or not isinstance(interaction.user, discord.Member):
+            return
+        if not interaction.user.guild_permissions.administrator:
+            await interaction.response.send_message(
+                "You need **Administrator** permission to use `/setup_uid`.",
+                ephemeral=True,
+            )
+            return
+
+        target = channel if channel is not None else interaction.channel
+        if not isinstance(target, discord.TextChannel):
+            await interaction.response.send_message(
+                "Please specify a text channel or run `/setup_uid` inside a text channel.",
+                ephemeral=True,
+            )
+            return
+
+        self.uid_channels[str(guild.id)] = target.id
+        save_uid_channels(self.uid_channels)
+        await interaction.response.send_message(
+            f"✅ UID channel set to {target.mention}.\n\n"
+            f"`/uid` will now only work in {target.mention}. "
+            f"Non-admin (`client`) users are limited to 1 command every {CLIENT_COOLDOWN_SECONDS} seconds.",
+            ephemeral=True,
+        )
+        log_operation("uid_channel_set", actor_id=interaction.user.id, guild_id=guild.id, detail=f"channel={target.id}")
+
     @app_commands.command(name="uid", description="Whitelist a Free Fire UID (Admin: unlimited, Client: max 1d)")
     @app_commands.describe(
         uid="Numeric Free Fire UID to whitelist",
@@ -92,7 +170,8 @@ class UidManager(commands.Cog):
         uid: str,
         time: str | None = None,
     ) -> None:
-        if not isinstance(interaction.user, discord.Member):
+        guild = interaction.guild
+        if guild is None or not isinstance(interaction.user, discord.Member):
             return
 
         tier = get_caller_tier(interaction.user)
@@ -102,6 +181,26 @@ class UidManager(commands.Cog):
                 ephemeral=True,
             )
             return
+
+        allowed_channel_id = self.uid_channels.get(str(guild.id))
+        if allowed_channel_id is not None and interaction.channel_id != allowed_channel_id:
+            allowed_channel = guild.get_channel(allowed_channel_id)
+            channel_ref = allowed_channel.mention if allowed_channel is not None else f"<#{allowed_channel_id}>"
+            await interaction.response.send_message(
+                f"`/uid` can only be used in {channel_ref}.",
+                ephemeral=True,
+            )
+            return
+
+        if tier != "admin":
+            remaining = self.get_remaining_cooldown(guild.id, interaction.user.id)
+            if remaining > 0:
+                wait_seconds = max(1, math.ceil(remaining))
+                await interaction.response.send_message(
+                    f"⏳ Please wait **{wait_seconds}s** before using `/uid` again.",
+                    ephemeral=True,
+                )
+                return
 
         uid_clean = uid.strip()
         if not uid_clean.isdigit() or not (5 <= len(uid_clean) <= 20):
@@ -131,6 +230,9 @@ class UidManager(commands.Cog):
                 ephemeral=True,
             )
             return
+
+        if tier != "admin":
+            self.record_cooldown(guild.id, interaction.user.id)
 
         await interaction.response.defer(ephemeral=True, thinking=True)
 
