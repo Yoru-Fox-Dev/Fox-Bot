@@ -6,6 +6,8 @@ class ConfigTests(unittest.TestCase):
     def test_layout_contains_verification_and_welcome(self):
         data = load_layout()
         self.assertEqual(data["verification"]["emoji"], "✅")
+        self.assertIn("client", data["verification"].get("extra_role_names", []))
+        self.assertIn("client", [r["name"] for r in data["roles"]])
         self.assertIn("template_banner_enabled", data["welcome"])
         self.assertEqual(len(data["categories"]), 8)
 

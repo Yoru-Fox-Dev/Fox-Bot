@@ -11,7 +11,21 @@ from cogs.setup import has_admin_setup_perms
 log = logging.getLogger(__name__)
 
 def role_for(guild: discord.Guild, name: str) -> discord.Role | None:
-    return discord.utils.get(guild.roles, name=name)
+    exact = discord.utils.get(guild.roles, name=name)
+    if exact is not None:
+        return exact
+    target = name.strip().casefold()
+    for role in guild.roles:
+        if role.name.strip().casefold() == target:
+            return role
+    return None
+
+def verification_role_names(cfg: dict) -> list[str]:
+    names: list[str] = []
+    for candidate in [cfg.get("role_name"), cfg.get("member_role_name"), *cfg.get("extra_role_names", [])]:
+        if isinstance(candidate, str) and candidate.strip() and candidate not in names:
+            names.append(candidate)
+    return names
 
 def verification_channel(guild: discord.Guild, name: str) -> discord.TextChannel | None:
     return discord.utils.get(guild.text_channels, name=name)
@@ -21,7 +35,7 @@ async def ensure_verification_post(bot: commands.Bot, guild: discord.Guild, layo
     channel = verification_channel(guild, cfg["channel_name"])
     if channel is None:
         raise ValueError(f"Verification channel {cfg['channel_name']!r} is missing")
-    role_names = [cfg["role_name"], cfg["member_role_name"]]
+    role_names = verification_role_names(cfg)
     role_specs = {item["name"].casefold(): item for item in layout.get("roles", [])}
     roles: list[discord.Role] = []
     for role_name in role_names:
@@ -64,7 +78,7 @@ class Verification(commands.GroupCog, name="verify", description="NIGHT FOX memb
             log.exception("Failed to post verification message in guild %s", guild.id)
             return
         label = "created" if created else "already existed"
-        role_names = " and ".join(f"**{role.name}**" for role in roles)
+        role_names = ", ".join(f"**{role.name}**" for role in roles)
         await interaction.response.send_message(f"✅ Verification post {label} in {channel.mention}. Users react with {cfg['emoji']} to receive {role_names}. {message.jump_url}", ephemeral=True)
         log_operation("verification_post_created" if created else "verification_post_existing", actor_id=interaction.user.id, guild_id=guild.id, detail=f"channel={channel.id}")
 
@@ -118,10 +132,19 @@ class Verification(commands.GroupCog, name="verify", description="NIGHT FOX memb
                 return
             member = guild.get_member(payload.user_id) or await guild.fetch_member(payload.user_id)
             if member.bot: return
-            role_names = [cfg["role_name"], cfg["member_role_name"]]
-            roles = [role_for(guild, name) for name in role_names]
-            if any(role is None for role in roles):
-                log.error("A configured verification role is missing in guild %s", guild.id); return
+            role_names = verification_role_names(cfg)
+            roles: list[discord.Role] = []
+            missing_names: list[str] = []
+            for name in role_names:
+                found = role_for(guild, name)
+                if found is None:
+                    missing_names.append(name)
+                else:
+                    roles.append(found)
+            if missing_names:
+                log.warning("Missing configured verification role(s) in guild %s: %s", guild.id, ", ".join(missing_names))
+            if not roles:
+                return
             missing_roles = [role for role in roles if role not in member.roles]
             if missing_roles:
                 await member.add_roles(*missing_roles, reason="Reacted to the NIGHT FOX verification post")
